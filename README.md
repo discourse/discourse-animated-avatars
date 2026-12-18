@@ -10,4 +10,4 @@ Adds the ability for users to upload animated avatars (gif, webp) which will ani
 
 ## Resizing
 
-Animated avatars are resized to a square with libvips, which Discourse already includes, so no extra packages are needed. Animations that are not square are stretched to fit, not cropped.
+Animated avatars are resized to a square with libvips, which Discourse already includes, so no extra packages are needed. Non-square animations are centre-cropped, the same way static avatars are, on libvips 8.19 or newer. Older libvips versions corrupt animation when cropping, so on those versions non-square animations are stretched to fit instead.
