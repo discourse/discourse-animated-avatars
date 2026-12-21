@@ -3,38 +3,20 @@ import { withPluginApi } from "discourse/lib/plugin-api";
 import { prefersReducedMotion } from "discourse/lib/utilities";
 import { animatedExtension } from "discourse/plugins/discourse-animated-avatars/app/lib/animated-avatar-utils";
 
-let animatedImages = []; // [{ img, ext }, ...]
+// `#user-card` is unique and only its avatar carries the class, so one slot is enough.
+let cardAvatarExt = null;
 let allowAnimation = true;
 
-function play(img, ext) {
-  if (img && allowAnimation && ext) {
-    const animatedSrc = img.src.replace(/\.png$/, `.${ext}`);
-    if (animatedSrc !== img.src) {
-      img.src = animatedSrc;
-      animatedImages.push({ img, ext });
-    }
+function swapCardAvatar() {
+  const img = document.querySelector("#user-card img.animated-avatar");
+  if (!img) {
+    return;
   }
-}
 
-function pauseAll(resumable = false) {
-  animatedImages?.forEach(({ img, ext }) => {
-    img.src = img.src.slice(0, -(ext.length + 1)) + ".png";
-  });
-
-  // pause all either due to a resumable event (temporarily prevent any animation event to fire until event is over)
-  // or we are stopping all animation, and will listen for future events to fire new animations
-  if (resumable) {
-    allowAnimation = false;
-  } else {
-    animatedImages = [];
-  }
-}
-
-function resumeAll() {
-  allowAnimation = true;
-  animatedImages?.forEach(({ img, ext }) => {
-    img.src = img.src.replace(/\.png$/, `.${ext}`);
-  });
+  img.src = img.src.replace(
+    /\.(png|gif|webp)$/,
+    `.${(allowAnimation && cardAvatarExt) || "png"}`
+  );
 }
 
 function customizePost(api) {
@@ -97,7 +79,6 @@ export default {
 
   initialize() {
     withPluginApi((api) => {
-      //disable if prefers reduced motion
       if (prefersReducedMotion()) {
         return;
       }
@@ -114,35 +95,24 @@ export default {
         return [];
       });
 
-      const userCardService = api.container.lookup("service:user-card");
+      api.onAppEvent("user-card:after-show", ({ user } = {}) => {
+        // Assigned even while the window is blurred, so focus can start it.
+        cardAvatarExt = animatedExtension(user?.animated_avatar);
 
-      api.onAppEvent("user-card:after-show", () => {
-        // Allow render
-        next(() => {
-          // Do not animate other images
-          pauseAll();
-
-          // Play on user card with fewer conditions
-          const cardImg = document.querySelector(
-            "#user-card img.animated-avatar"
-          );
-          if (cardImg) {
-            play(
-              cardImg,
-              animatedExtension(userCardService?.user?.animated_avatar)
-            );
-          }
-        });
+        // The avatar exists only after render.
+        next(swapCardAvatar);
       });
     });
   },
 
   blurEvent() {
-    pauseAll(true);
+    allowAnimation = false;
+    swapCardAvatar();
   },
 
   focusEvent() {
-    resumeAll();
+    allowAnimation = true;
+    swapCardAvatar();
   },
 
   teardown() {
